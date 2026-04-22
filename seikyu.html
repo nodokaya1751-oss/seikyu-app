@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>請求書作成アプリ</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      background: #0c1a2e;
+    }
+
+    /* スクロールバー */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #333; }
+
+    /* フォームの入力スタイル（アンダーラインのみ） */
+    .field-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid #3a5470;
+      color: #e0e0e0;
+      font-size: 13px;
+      padding: 6px 0;
+      outline: none;
+      transition: border-color 0.15s;
+      font-family: inherit;
+    }
+    .field-input:focus { border-bottom-color: #c9a96e; }
+    .field-input::placeholder { color: #3a3a3a; }
+
+    /* セレクトボックス */
+    .field-select {
+      width: 100%;
+      background: #0f1c2e;
+      border: 1px solid #2a2a2a;
+      color: #e0e0e0;
+      font-size: 13px;
+      padding: 8px 10px;
+      outline: none;
+      cursor: pointer;
+      font-family: inherit;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23666'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+    }
+    .field-select:focus { border-color: #c9a96e; }
+    .field-select option { background: #111e30; }
+
+    /* セクション見出し */
+    .section-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #c9a96e;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #1e1e1e;
+    }
+
+    /* 行ラベル */
+    .row-label {
+      font-size: 10px;
+      color: #7a93ad;
+      width: 76px;
+      flex-shrink: 0;
+      padding-top: 8px;
+      letter-spacing: 0.05em;
+    }
+
+    /* ダウンロードボタン */
+    .btn-primary {
+      width: 100%;
+      padding: 14px;
+      background: #c9a96e;
+      color: #0c1a2e;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.1em;
+      border: none;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .btn-primary:hover { background: #d4b87e; }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* 品目追加ボタン */
+    .btn-add {
+      width: 100%;
+      padding: 8px;
+      background: transparent;
+      border: 1px dashed #2a2a2a;
+      color: #7a93ad;
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+      font-family: inherit;
+    }
+    .btn-add:hover { border-color: #c9a96e; color: #c9a96e; }
+
+    /* 削除ボタン */
+    .btn-remove {
+      background: transparent;
+      border: 1px solid #2a2a2a;
+      color: #555;
+      font-size: 11px;
+      padding: 3px 8px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .btn-remove:hover { border-color: #c0392b; color: #c0392b; }
+
+    /* 品目カード */
+    .item-card {
+      border-left: 2px solid #1e1e1e;
+      padding-left: 12px;
+      margin-bottom: 14px;
+    }
+    .item-card.focused { border-left-color: #c9a96e; }
+
+    /* 金額表示（読み取り専用） */
+    .amount-display {
+      width: 100%;
+      background: #1b2f52;
+      border: none;
+      border-bottom: 1px solid #3a5470;
+      border-bottom: 1px solid #111e30;
+      color: #888;
+      font-size: 13px;
+      padding: 6px 0;
+      text-align: right;
+    }
+
+    /* 日付バッジ */
+    .date-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #7a93ad;
+      padding: 6px 0;
+      border-top: 1px solid #111e30;
+      margin-top: 8px;
+      width: 100%;
+    }
+    .date-badge span { color: #7a93ad; }
+    .date-badge .due { color: #c9a96e; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef } = React;
+
+    // =============================================
+    // 定数・デフォルト値
+    // =============================================
+
+    // デフォルト発行元情報
+    const DEFAULT_SENDER = {
+      name: '池田 和霞',
+      company: '',
+      postal: '〒000-0000',
+      address: '東京都○○区○○1-2-3',
+      phone: '090-0000-0000',
+      invoice: 'T0000000000000',
+    };
+
+    // デフォルト振込先
+    const DEFAULT_BANK = {
+      bankName: '○○銀行',
+      branch: '○○支店',
+      type: '普通',
+      number: '0000000',
+      holder: 'イケダ ノドカ',
+    };
+
+    // 取引先プリセット
+    const CLIENT_OPTIONS = [
+      '和霞屋',
+      '占星術師クライアント',
+      'キャバクラ採用部門',
+      'お惣菜テイクアウト専門店',
+    ];
+
+    // 業務内容プリセット
+    const SERVICE_OPTIONS = [
+      '動画編集費',
+      'Web制作費',
+      'SNS運用管理費',
+      '業務効率化ツール開発費',
+      'コンサルティング費',
+    ];
+
+    // =============================================
+    // ユーティリティ関数
+    // =============================================
+
+    // 指定年月の末日を返す
+    const getLastDay = (year, month) => new Date(year, month, 0).getDate();
+
+    // 翌月末日を計算して返す
+    const getNextMonthLastDay = (year, month) => {
+      const nextMonth = month === 12 ? 1 : month + 1;
+      const nextYear = month === 12 ? year + 1 : year;
+      return { year: nextYear, month: nextMonth, day: getLastDay(nextYear, nextMonth) };
+    };
+
+    // 金額を日本円フォーマットに変換
+    const fmt = (n) => Number(n || 0).toLocaleString('ja-JP');
+
+    // =============================================
+    // メインアプリ
+    // =============================================
+    function App() {
+      const now = new Date();
+      const currentYear = now.getFullYear();
+      const currentMonth = now.getMonth() + 1;
+
+      const [docType, setDocType]         = useState('invoice'); // 'invoice' | 'estimate'
+      const [year, setYear]               = useState(currentYear);
+      const [month, setMonth]             = useState(currentMonth);
+      const [invoiceNumber, setInvoiceNumber] = useState('001');
+      const [selectedClient, setSelectedClient] = useState(CLIENT_OPTIONS[0]);
+      const [clientName, setClientName]   = useState(CLIENT_OPTIONS[0]);
+      const [selectedService, setSelectedService] = useState(SERVICE_OPTIONS[0]);
+      const [items, setItems]             = useState([{ description: SERVICE_OPTIONS[0], quantity: 1, unit: '式', unitPrice: 0 }]);
+      const [sender, setSender]           = useState(DEFAULT_SENDER);
+      const [bank, setBank]               = useState(DEFAULT_BANK);
+      const [generating, setGenerating]   = useState(false);
+      const previewRef = useRef(null);
+
+      // 書類種別ラベル
+      const docLabel    = docType === 'invoice' ? '請求書' : '見積書';
+      const amountLabel = docType === 'invoice' ? 'ご請求金額（税込）' : 'お見積金額（税込）';
+      const pdfName     = `${year}.${month}分${docLabel}_池田_${clientName}様.pdf`;
+
+      // 日付計算
+      const issueDay     = getLastDay(year, month);
+      const issueDateStr = `${year}年${month}月${issueDay}日`;
+      const due          = getNextMonthLastDay(year, month);
+      const dueDateStr   = `${due.year}年${due.month}月${due.day}日`;
+
+      // 金額計算
+      const subtotal = items.reduce((s, item) => s + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0), 0);
+      const tax      = Math.floor(subtotal * 0.1);
+      const total    = subtotal + tax;
+
+      // 取引先プルダウン → テキストに反映
+      const handleClientSelect = (e) => {
+        setSelectedClient(e.target.value);
+        setClientName(e.target.value);
+      };
+
+      // 業務内容プルダウン → 最初の品目に反映
+      const handleServiceSelect = (e) => {
+        setSelectedService(e.target.value);
+        setItems((prev) => {
+          const next = [...prev];
+          if (next.length > 0) next[0] = { ...next[0], description: e.target.value };
+          return next;
+        });
+      };
+
+      const addItem    = () => setItems((p) => [...p, { description: '', quantity: 1, unit: '式', unitPrice: 0 }]);
+      const removeItem = (i) => setItems((p) => p.filter((_, idx) => idx !== i));
+      const updateItem = (i, field, val) => setItems((p) => {
+        const next = [...p];
+        next[i] = { ...next[i], [field]: val };
+        return next;
+      });
+
+      // PDF生成・ダウンロード
+      const handleDownloadPDF = async () => {
+        if (!previewRef.current) return;
+        setGenerating(true);
+        try {
+          const canvas  = await html2canvas(previewRef.current, { scale: 2, useCORS: true, logging: false });
+          const imgData = canvas.toDataURL('image/png');
+          const { jsPDF } = window.jspdf;
+          const pdf  = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+          const pdfW = pdf.internal.pageSize.getWidth();
+          const pdfH = pdf.internal.pageSize.getHeight();
+          const imgH = pdfW * (canvas.height / canvas.width);
+
+          if (imgH <= pdfH) {
+            pdf.addImage(imgData, 'PNG', 0, 0, pdfW, imgH);
+          } else {
+            let pos = 0;
+            while (pos < imgH) {
+              pdf.addImage(imgData, 'PNG', 0, -pos, pdfW, imgH);
+              pos += pdfH;
+              if (pos < imgH) pdf.addPage();
+            }
+          }
+          pdf.save(pdfName);
+        } catch (err) {
+          console.error(err);
+          alert('PDF生成に失敗しました。');
+        } finally {
+          setGenerating(false);
+        }
+      };
+
+      // =============================================
+      // レンダリング
+      // =============================================
+      return (
+        <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+
+          {/* ========== 左側：入力フォーム（ダークパネル） ========== */}
+          <div style={{
+            width: '380px', flexShrink: 0,
+            overflowY: 'auto', background: '#1b2f52',
+            padding: '28px 24px', borderRight: '1px solid #111e30',
+          }}>
+
+            {/* アプリタイトル＋タブ */}
+            <div style={{ marginBottom: '28px' }}>
+              <p style={{ fontSize: '10px', letterSpacing: '0.2em', color: '#7a93ad', textTransform: 'uppercase', marginBottom: '12px' }}>
+                Document Generator
+              </p>
+              <div style={{ display: 'flex', borderBottom: '1px solid #1e2e42' }}>
+                {[{ key: 'invoice', label: '請求書' }, { key: 'estimate', label: '見積書' }].map(({ key, label }) => (
+                  <button
+                    key={key}
+                    onClick={() => setDocType(key)}
+                    style={{
+                      padding: '8px 20px',
+                      background: 'transparent',
+                      border: 'none',
+                      borderBottom: docType === key ? '2px solid #c9a96e' : '2px solid transparent',
+                      color: docType === key ? '#c9a96e' : '#444',
+                      fontWeight: docType === key ? '700' : '400',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      letterSpacing: '0.05em',
+                      marginBottom: '-1px',
+                      fontFamily: 'inherit',
+                      transition: 'color 0.15s',
+                    }}
+                  >{label}</button>
+                ))}
+              </div>
+            </div>
+
+            {/* ── 発行年月 ── */}
+            <div style={{ marginBottom: '24px' }}>
+              <div className="section-label">発行年月</div>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <select
+                  className="field-select"
+                  value={year}
+                  onChange={(e) => setYear(Number(e.target.value))}
+                >
+                  {Array.from({ length: 5 }, (_, i) => currentYear - 1 + i).map((y) => (
+                    <option key={y} value={y}>{y}年</option>
+                  ))}
+                </select>
+                <select
+                  className="field-select"
+                  value={month}
+                  onChange={(e) => setMonth(Number(e.target.value))}
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                    <option key={m} value={m}>{m}月</option>
+                  ))}
+                </select>
+              </div>
+              <div className="date-badge">
+                発行日 <span>{issueDateStr}</span>
+                {docType === 'invoice' && <>&nbsp;/&nbsp; 振込期日 <span className="due">{dueDateStr}</span></>}
+              </div>
+            </div>
+
+            {/* ── 請求書番号 ── */}
+            <div style={{ marginBottom: '24px' }}>
+              <div className="section-label">請求書番号</div>
+              <input
+                className="field-input"
+                type="text"
+                value={invoiceNumber}
+                onChange={(e) => setInvoiceNumber(e.target.value)}
+                placeholder="001"
+              />
+            </div>
+
+            {/* ── 取引先 ── */}
+            <div style={{ marginBottom: '24px' }}>
+              <div className="section-label">取引先</div>
+              <select
+                className="field-select"
+                value={selectedClient}
+                onChange={handleClientSelect}
+                style={{ marginBottom: '8px' }}
+              >
+                {CLIENT_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <input
+                className="field-input"
+                type="text"
+                value={clientName}
+                onChange={(e) => setClientName(e.target.value)}
+                placeholder="直接編集可"
+              />
+            </div>
+
+            {/* ── 業務内容プリセット ── */}
+            <div style={{ marginBottom: '24px' }}>
+              <div className="section-label">業務内容プリセット</div>
+              <select
+                className="field-select"
+                value={selectedService}
+                onChange={handleServiceSelect}
+              >
+                {SERVICE_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+
+            {/* ── 品目 ── */}
+            <div style={{ marginBottom: '24px' }}>
+              <div className="section-label">品目</div>
+              {items.map((item, i) => (
+                <div key={i} className="item-card">
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', marginBottom: '8px' }}>
+                    <input
+                      className="field-input"
+                      type="text"
+                      value={item.description}
+                      onChange={(e) => updateItem(i, 'description', e.target.value)}
+                      placeholder="品目名"
+                      style={{ flex: 1 }}
+                    />
+                    {items.length > 1 && (
+                      <button className="btn-remove" onClick={() => removeItem(i)}>削除</button>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: '10px' }}>
+                    <div style={{ flex: 1 }}>
+                      <p style={{ fontSize: '10px', color: '#7a93ad', marginBottom: '4px', letterSpacing: '0.05em' }}>数量</p>
+                      <input
+                        className="field-input"
+                        type="number" min="0"
+                        value={item.quantity}
+                        onChange={(e) => updateItem(i, 'quantity', e.target.value)}
+                      />
+                    </div>
+                    <div style={{ flex: '0 0 54px' }}>
+                      <p style={{ fontSize: '10px', color: '#7a93ad', marginBottom: '4px', letterSpacing: '0.05em' }}>単位</p>
+                      <input
+                        className="field-input"
+                        type="text"
+                        value={item.unit}
+                        onChange={(e) => updateItem(i, 'unit', e.target.value)}
+                        placeholder="式"
+                      />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <p style={{ fontSize: '10px', color: '#7a93ad', marginBottom: '4px', letterSpacing: '0.05em' }}>単価（円）</p>
+                      <input
+                        className="field-input"
+                        type="number" min="0"
+                        value={item.unitPrice}
+                        onChange={(e) => updateItem(i, 'unitPrice', e.target.value)}
+                      />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <p style={{ fontSize: '10px', color: '#7a93ad', marginBottom: '4px', letterSpacing: '0.05em' }}>金額</p>
+                      <p className="amount-display">¥{fmt(item.quantity * item.unitPrice)}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <button className="btn-add" onClick={addItem}>＋ 品目を追加</button>
+            </div>
+
+            {/* ── 発行元情報 ── */}
+            <div style={{ marginBottom: '24px' }}>
+              <div className="section-label">発行元情報</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {[
+                  { label: '氏名', field: 'name' },
+                  { label: '屋号・会社名', field: 'company' },
+                  { label: '郵便番号', field: 'postal' },
+                  { label: '住所', field: 'address' },
+                  { label: '電話番号', field: 'phone' },
+                  { label: 'インボイス番号', field: 'invoice' },
+                ].map(({ label, field }) => (
+                  <div key={field} style={{ display: 'flex', alignItems: 'flex-end', gap: '10px' }}>
+                    <span className="row-label">{label}</span>
+                    <input
+                      className="field-input"
+                      type="text"
+                      value={sender[field]}
+                      onChange={(e) => setSender((p) => ({ ...p, [field]: e.target.value }))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* ── 振込先（請求書のみ） ── */}
+            <div style={{ marginBottom: '32px', display: docType === 'invoice' ? 'block' : 'none' }}>
+              <div className="section-label">振込先</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {[
+                  { label: '銀行名', field: 'bankName' },
+                  { label: '支店名', field: 'branch' },
+                  { label: '種別', field: 'type' },
+                  { label: '口座番号', field: 'number' },
+                  { label: '口座名義', field: 'holder' },
+                ].map(({ label, field }) => (
+                  <div key={field} style={{ display: 'flex', alignItems: 'flex-end', gap: '10px' }}>
+                    <span className="row-label">{label}</span>
+                    <input
+                      className="field-input"
+                      type="text"
+                      value={bank[field]}
+                      onChange={(e) => setBank((p) => ({ ...p, [field]: e.target.value }))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* ダウンロードボタン */}
+            <button className="btn-primary" onClick={handleDownloadPDF} disabled={generating}>
+              {generating ? '生成中...' : 'PDF をダウンロード'}
+            </button>
+            <p style={{ fontSize: '10px', color: '#7a93ad', marginTop: '8px', textAlign: 'center', letterSpacing: '0.03em', wordBreak: 'break-all' }}>
+              {pdfName}
+            </p>
+          </div>
+
+          {/* ========== 右側：リアルタイムプレビュー ========== */}
+          <div style={{ flex: 1, overflowY: 'auto', background: '#111e30', padding: '40px', display: 'flex', justifyContent: 'center' }}>
+
+            {/* このdivがPDFにキャプチャされる */}
+            <div
+              ref={previewRef}
+              style={{
+                width: '640px',
+                minHeight: '904px',
+                background: '#fff',
+                fontFamily: '"Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif',
+              }}
+            >
+              {/* ヘッダーバー */}
+              <div style={{
+                background: '#1b2f52',
+                padding: '24px 40px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}>
+                <h1 style={{ fontSize: '22px', fontWeight: '700', color: '#fff', letterSpacing: '8px' }}>
+                  {docType === 'invoice' ? '請　求　書' : '見　積　書'}
+                </h1>
+              </div>
+
+              {/* 本文エリア */}
+              <div style={{ padding: '32px 40px' }}>
+
+                {/* 宛名 ＋ 発行元 */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '28px', gap: '24px' }}>
+
+                  {/* 左：宛名・日付 */}
+                  <div style={{ flex: 1 }}>
+                    <p style={{ fontSize: '10px', color: '#999', letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: '6px' }}>Bill To</p>
+                    <p style={{ fontSize: '20px', fontWeight: '700', color: '#1b2f52', borderBottom: '2px solid #1b2f52', paddingBottom: '8px', marginBottom: '12px' }}>
+                      {clientName}　御中
+                    </p>
+                    <table style={{ fontSize: '12px', borderCollapse: 'collapse' }}>
+                      <tbody>
+                        <tr>
+                          <td style={{ color: '#999', paddingRight: '16px', paddingBottom: '4px', letterSpacing: '0.05em' }}>請求書番号</td>
+                          <td style={{ color: '#333', paddingBottom: '4px' }}>No.{invoiceNumber}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ color: '#999', paddingRight: '16px', paddingBottom: '4px' }}>発行日</td>
+                          <td style={{ color: '#333', paddingBottom: '4px' }}>{issueDateStr}</td>
+                        </tr>
+                        {docType === 'invoice' && (
+                          <tr>
+                            <td style={{ color: '#999', paddingRight: '16px' }}>振込期日</td>
+                            <td style={{ color: '#c0392b', fontWeight: '600' }}>{dueDateStr}</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* 右：発行元 */}
+                  <div style={{ textAlign: 'right', fontSize: '12px', color: '#444', lineHeight: '1.8', flexShrink: 0 }}>
+                    <p style={{ fontSize: '10px', color: '#999', letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: '6px' }}>From</p>
+                    <p style={{ fontWeight: '700', fontSize: '14px', color: '#1b2f52', marginBottom: '4px' }}>{sender.name}</p>
+                    {sender.company && <p>{sender.company}</p>}
+                    <p>{sender.postal}</p>
+                    <p>{sender.address}</p>
+                    <p>TEL: {sender.phone}</p>
+                    <p style={{ color: '#888' }}>登録番号：{sender.invoice}</p>
+                  </div>
+                </div>
+
+                {/* 請求金額バー */}
+                <div style={{
+                  border: '1px solid #1b2f52',
+                  padding: '16px 24px',
+                  marginBottom: '28px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  background: '#fafafa',
+                }}>
+                  <div>
+                    <p style={{ fontSize: '10px', color: '#999', letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: '2px' }}>Total Amount Due</p>
+                    <p style={{ fontSize: '11px', color: '#666' }}>{amountLabel}</p>
+                  </div>
+                  <p style={{ fontSize: '32px', fontWeight: '700', color: '#1b2f52', letterSpacing: '-0.02em' }}>
+                    ¥ {fmt(total)}
+                  </p>
+                </div>
+
+                {/* 品目テーブル */}
+                <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '8px', fontSize: '12px' }}>
+                  <thead>
+                    <tr style={{ background: '#1b2f52', color: '#fff' }}>
+                      <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: '500', letterSpacing: '0.05em', width: '42%' }}>品目</th>
+                      <th style={{ padding: '10px 14px', textAlign: 'center', fontWeight: '500', letterSpacing: '0.05em', width: '10%' }}>数量</th>
+                      <th style={{ padding: '10px 14px', textAlign: 'center', fontWeight: '500', letterSpacing: '0.05em', width: '8%' }}>単位</th>
+                      <th style={{ padding: '10px 14px', textAlign: 'right', fontWeight: '500', letterSpacing: '0.05em', width: '20%' }}>単価</th>
+                      <th style={{ padding: '10px 14px', textAlign: 'right', fontWeight: '500', letterSpacing: '0.05em', width: '20%' }}>金額</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item, i) => (
+                      <tr key={i} style={{ borderBottom: '1px solid #ececec', background: i % 2 === 0 ? '#fff' : '#fafafa' }}>
+                        <td style={{ padding: '10px 14px', color: '#222' }}>{item.description || '—'}</td>
+                        <td style={{ padding: '10px 14px', textAlign: 'center', color: '#666' }}>{item.quantity}</td>
+                        <td style={{ padding: '10px 14px', textAlign: 'center', color: '#666' }}>{item.unit || '式'}</td>
+                        <td style={{ padding: '10px 14px', textAlign: 'right', color: '#666' }}>¥ {fmt(item.unitPrice)}</td>
+                        <td style={{ padding: '10px 14px', textAlign: 'right', color: '#222', fontWeight: '500' }}>¥ {fmt(item.quantity * item.unitPrice)}</td>
+                      </tr>
+                    ))}
+                    {items.length < 5 && Array.from({ length: 5 - items.length }).map((_, i) => (
+                      <tr key={`e${i}`} style={{ borderBottom: '1px solid #ececec', height: '38px', background: (items.length + i) % 2 === 0 ? '#fff' : '#fafafa' }}>
+                        <td colSpan="5"></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {/* 小計・税・合計 */}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', marginBottom: '28px' }}>
+                  <div style={{ width: '240px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#888', padding: '6px 0', borderBottom: '1px solid #ececec' }}>
+                      <span>小計</span>
+                      <span>¥ {fmt(subtotal)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#888', padding: '6px 0', borderBottom: '1px solid #ececec' }}>
+                      <span>消費税（10%）</span>
+                      <span>¥ {fmt(tax)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '15px', fontWeight: '700', color: '#1b2f52', padding: '10px 0 0' }}>
+                      <span>合計</span>
+                      <span>¥ {fmt(total)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 振込先（請求書のみ） */}
+                {docType === 'invoice' && <div style={{ borderTop: '2px solid #1b2f52', paddingTop: '16px', fontSize: '12px' }}>
+                  <p style={{ fontSize: '10px', color: '#999', letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: '8px' }}>Bank Transfer</p>
+                  <div style={{ display: 'flex', gap: '32px', color: '#444', lineHeight: '1.8', marginBottom: '14px' }}>
+                    <div>
+                      <p>{bank.bankName}　{bank.branch}</p>
+                      <p>{bank.type}　{bank.number}</p>
+                    </div>
+                    <div>
+                      <p style={{ color: '#888', fontSize: '11px' }}>口座名義</p>
+                      <p style={{ color: '#222' }}>{bank.holder}</p>
+                    </div>
+                  </div>
+                  <p style={{ fontSize: '10px', color: '#aaa', letterSpacing: '0.03em' }}>
+                    ※ お振込手数料はご負担いただきますようお願いいたします。
+                  </p>
+                </div>}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
